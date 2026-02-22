@@ -43,13 +43,15 @@ const Onboarding = () => {
 
   const canProceed = () => {
     if (step === 1) {
-      return formData.age !== "" && formData.height !== "" && formData.weight !== "";
+      return formData.age !== "" && formData.age > 0 && 
+             formData.height !== "" && formData.height > 0 && 
+             formData.weight !== "" && formData.weight > 0;
     }
     if (step === 2) {
       return formData.level !== "" && formData.body_type !== "";
     }
     if (step === 3) {
-      return formData.frequency !== "" && formData.routine !== "";
+      return formData.frequency !== "" && formData.routine.trim() !== "";
     }
     if (step === 4) {
       return photos.front && photos.back && photos.right && photos.left;
