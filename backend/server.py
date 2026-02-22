@@ -453,8 +453,9 @@ async def chat_voice(audio: UploadFile = File(...), user_id: str = Depends(get_c
         ).with_model("openai", "gpt-4o")
         
         response = await chat.send_message(UserMessage(text=user_message))
+        response_text = response if isinstance(response, str) else response.text
         
-        return {"transcription": user_message, "response": response.text}
+        return {"transcription": user_message, "response": response_text}
     
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Voice chat failed: {str(e)}")
