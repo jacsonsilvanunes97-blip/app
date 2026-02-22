@@ -282,33 +282,86 @@ async def analyze_body(user_id: str = Depends(get_current_user)):
 async def generate_workout(user_id: str = Depends(get_current_user)):
     profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
     if not profile:
-        raise HTTPException(status_code=400, detail="Profile not found")
+        raise HTTPException(status_code=400, detail="Perfil não encontrado")
     
     try:
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
-            session_id=f"workout_{user_id}",
-            system_message="Você é um personal trainer especialista em periodização de treino. Crie planos personalizados e progressivos."
+            session_id=f"workout_{user_id}_{datetime.now().timestamp()}",
+            system_message="Você é um personal trainer brasileiro especialista em periodização de treino, hipertrofia e performance. Crie planos SUPER organizados, estruturados e personalizados em PORTUGUÊS."
         ).with_model("openai", "gpt-4o")
         
-        prompt = f"""Crie um plano de treino periodizado personalizado:
+        prompt = f"""Crie um plano de treino EXTREMAMENTE ORGANIZADO E ESTRUTURADO em português para:
+
+📊 PERFIL DO ALUNO:
 - Idade: {profile.get('age')} anos
 - Altura: {profile.get('height')} cm
 - Peso: {profile.get('weight')} kg
 - Nível: {profile.get('level')}
-- Tipo: {profile.get('body_type')}
+- Tipo corporal: {profile.get('body_type')}
 - Frequência: {profile.get('frequency')}x por semana
 - Rotina: {profile.get('routine')}
 - Análise postural: {profile.get('posture_analysis', 'Não realizada')}
 
-Forneça:
-1. Ciclo de periodização (4-8 semanas)
-2. Divisão de treino
-3. Exercícios específicos com séries, repetições e descanso
-4. Progressão semanal
-5. Observações importantes
+IMPORTANTE: Formate a resposta EXATAMENTE assim, de forma SUPER CLARA e ORGANIZADA:
 
-Formato: JSON estruturado."""
+═══════════════════════════════════════
+🎯 PLANO DE TREINO PERSONALIZADO - PERIODIZAÇÃO 8 SEMANAS
+═══════════════════════════════════════
+
+📅 DIVISÃO DE TREINO ({profile.get('frequency')}x por semana):
+[Descreva a divisão, exemplo: Segunda: Peito/Tríceps, Quarta: Costas/Bíceps, etc]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💪 TREINO A - [NOME DO TREINO]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. [Nome do Exercício]
+   • Séries: X
+   • Repetições: X-X
+   • Descanso: X segundos
+   • Técnica: [Descreva a técnica específica]
+   • Observação: [Dica importante]
+
+2. [Próximo exercício...]
+   ...
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💪 TREINO B - [NOME DO TREINO]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[Mesma estrutura...]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡ TÉCNICAS AVANÇADAS DE PERFORMANCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. DROP SET: [Explicação e quando usar]
+2. REST-PAUSE: [Explicação e quando usar]
+3. SUPER SET: [Explicação e quando usar]
+4. CONTROLE DE TEMPO: [Explicação e quando usar]
+5. RANGE PARCIAL: [Explicação e quando usar]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📈 PROGRESSÃO SEMANAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Semana 1-2: [Fase de adaptação]
+Semana 3-4: [Aumento de intensidade]
+Semana 5-6: [Fase de hipertrofia]
+Semana 7-8: [Fase de força/deload]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠️ OBSERVAÇÕES IMPORTANTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+• [Observação 1 sobre execução]
+• [Observação 2 sobre descanso]
+• [Observação 3 sobre progressão]
+
+═══════════════════════════════════════
+
+Crie um plano COMPLETO, DETALHADO e ORGANIZADO. Cada treino deve ter 6-8 exercícios bem estruturados."""
         
         response = await chat.send_message(UserMessage(text=prompt))
         workout_plan = response if isinstance(response, str) else response.text
@@ -324,7 +377,7 @@ Formato: JSON estruturado."""
         return {"workout_plan": workout_plan}
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Workout generation failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erro ao gerar treino: {str(e)}")
 
 @api_router.post("/ai/generate-diet")
 async def generate_diet(user_id: str = Depends(get_current_user)):
