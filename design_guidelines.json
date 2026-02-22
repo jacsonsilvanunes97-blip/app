@@ -1,0 +1,127 @@
+{
+  "design_system": {
+    "identity": {
+      "name": "Essência Fit",
+      "tone": "Energetic, Professional, Essential, High-Performance",
+      "core_values": ["Vitality", "Discipline", "Transformation"],
+      "visual_archetype": "The Performance Pro meets Organic Earthy"
+    },
+    "typography": {
+      "font_family": {
+        "headings": "Manrope, sans-serif",
+        "body": "Inter, sans-serif",
+        "accent": "Barlow Condensed, sans-serif"
+      },
+      "scale": {
+        "h1": "text-4xl md:text-6xl font-bold tracking-tight",
+        "h2": "text-3xl md:text-4xl font-bold tracking-tight",
+        "h3": "text-2xl font-semibold",
+        "body": "text-base leading-relaxed",
+        "small": "text-sm text-muted-foreground"
+      },
+      "imports": [
+        "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;600;700;800&family=Barlow+Condensed:wght@600;800&display=swap');"
+      ]
+    },
+    "colors": {
+      "palette": {
+        "brand": {
+          "orange": {
+            "DEFAULT": "#FF6B00",
+            "hover": "#E65A00",
+            "light": "#FFF0E0",
+            "hsl": "25 100% 50%"
+          },
+          "cream": {
+            "DEFAULT": "#FDFBF7",
+            "darker": "#F5F2EB",
+            "hsl": "40 20% 98%"
+          },
+          "obsidian": {
+            "DEFAULT": "#0A0A0A",
+            "card": "#121212",
+            "border": "#2A2A2A",
+            "hsl": "0 0% 4%"
+          }
+        },
+        "functional": {
+          "success": "#10B981",
+          "warning": "#F59E0B",
+          "error": "#EF4444",
+          "info": "#3B82F6"
+        }
+      },
+      "theme_strategy": {
+        "onboarding_login": "Light Mode (Cream Background + Orange Accents)",
+        "profile_dashboard": "Dark Mode (Obsidian Background + Orange Accents)",
+        "implementation": "Use CSS variables for dynamic switching or page-specific overrides."
+      }
+    },
+    "spacing": {
+      "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+      "section": "py-12 md:py-24",
+      "element": "space-y-6"
+    },
+    "components": {
+      "buttons": {
+        "primary": "bg-[#FF6B00] hover:bg-[#E65A00] text-white rounded-full font-bold px-8 py-6 shadow-lg hover:shadow-xl transition-all active:scale-95",
+        "secondary": "bg-white text-[#0A0A0A] border-2 border-[#0A0A0A] rounded-full font-bold px-8 py-6 hover:bg-gray-50 transition-all",
+        "ghost": "text-[#0A0A0A] hover:bg-gray-100 rounded-full px-6 py-4"
+      },
+      "cards": {
+        "light": "bg-white border border-gray-100 shadow-sm rounded-2xl p-6 hover:shadow-md transition-shadow",
+        "dark": "bg-[#121212] border border-[#2A2A2A] rounded-2xl p-6 text-white"
+      },
+      "inputs": {
+        "style": "h-14 rounded-xl border-gray-200 bg-white px-4 text-lg focus:ring-2 focus:ring-[#FF6B00] focus:border-transparent transition-all"
+      }
+    },
+    "layout_strategies": {
+      "dashboard": "Bento Grid (Grid-cols-1 md:grid-cols-4 gap-4)",
+      "onboarding": "Centered Card or Split Screen with Image",
+      "landing": "Hero Section with Large Typography + Dynamic Image Grid"
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_workout": "https://images.unsplash.com/photo-1571019613723-c7e5b75bd4c6?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "gym_texture": "https://images.unsplash.com/photo-1590074121258-6b53b6adb8f8?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "healthy_food_yellow": "https://images.unsplash.com/photo-1731532967990-d974cc60b230?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "healthy_food_dark": "https://images.unsplash.com/photo-1621470626764-0e8c9303800a?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "drinking_water": "https://images.unsplash.com/photo-1764426445457-59169e244cce?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "running_outdoor": "https://images.unsplash.com/photo-1555412568-12659dc76380?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "logo_placeholder": "https://placehold.co/200x80/FF6B00/FFFFFF?text=Essencia+Fit"
+    },
+    "icons": {
+      "library": "lucide-react",
+      "preferred_icons": ["Dumbbell", "Utensils", "Droplets", "Footprints", "Activity", "User", "MessageSquare", "Camera"]
+    }
+  },
+  "instructions_to_main_agent": {
+    "setup": [
+      "Install dependencies: `npm install lucide-react framer-motion clsx tailwind-merge`",
+      "Update `tailwind.config.js` to include the custom colors (brand-orange, brand-cream, brand-obsidian).",
+      "Add the Google Fonts import to `index.css`."
+    ],
+    "implementation_rules": {
+      "theme_handling": "The app has a split personality. The Landing, Login, and Onboarding pages MUST use the 'Light Mode' (Cream/Orange). The Dashboard and Profile MUST use 'Dark Mode' (Obsidian/Orange) by default to convey the 'Pro' feel. Use a wrapper component or layout to enforce this class.",
+      "onboarding": "Make the onboarding multi-step form feel like a conversation. Use large selectable cards for options (e.g., 'Beginner', 'Advanced'). Animate the transition between steps.",
+      "dashboard": "Use a Bento Grid layout. The 'Daily Goals' should be prominent. Use charts (recharts or shadcn charts) for weight progress.",
+      "chatbot": "The chatbot should be a floating action button (FAB) or a dedicated tab. It needs to support voice input (mocked UI for now) and text.",
+      "images": "Use the provided Unsplash URLs. Do not use placeholders."
+    },
+    "universal_guidelines": [
+      "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients",
+      "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+      "Create depth through layered design elements with z-index hierarchy",
+      "Use glass-morphism effects with backdrop filters (12-24px blur)",
+      "You MUST NOT apply universal transition. Eg: `transition: all`. This results in breaking transforms. Always add transitions for specific interactive elements like button, input excluding transforms",
+      "You MUST NOT center align the app container, ie do not add `.App { text-align: center; }` in the css file. This disrupts the human natural reading flow of text",
+      "Always use modern button styles like pill-shaped, or sharp button with interaction animations & color relevant to the app style",
+      "NEVER: use AI assistant Emoji characters like 🤖🧠 etc for icons.",
+      "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+      "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+      "All interactive and key informational elements MUST include a `data-testid` attribute."
+    ]
+  }
+}
