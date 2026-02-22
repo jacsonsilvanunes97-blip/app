@@ -232,6 +232,8 @@ const Goals = () => {
           </motion.div>
         </div>
       )}
+      
+      <FeedbackButton page="Metas" />
     </div>
   );
 };
