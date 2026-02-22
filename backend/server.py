@@ -468,6 +468,8 @@ async def create_goal(goal_data: dict, user_id: str = Depends(get_current_user))
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.goals.insert_one(goal_doc)
+    # Remove the _id field that MongoDB adds
+    goal_doc.pop("_id", None)
     return goal_doc
 
 @api_router.get("/goals")
