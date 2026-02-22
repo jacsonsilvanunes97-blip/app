@@ -383,31 +383,121 @@ Crie um plano COMPLETO, DETALHADO e ORGANIZADO. Cada treino deve ter 6-8 exercí
 async def generate_diet(user_id: str = Depends(get_current_user)):
     profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
     if not profile:
-        raise HTTPException(status_code=400, detail="Profile not found")
+        raise HTTPException(status_code=400, detail="Perfil não encontrado")
     
     try:
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
-            session_id=f"diet_{user_id}",
-            system_message="Você é um nutricionista esportivo especializado em dietas fit personalizadas."
+            session_id=f"diet_{user_id}_{datetime.now().timestamp()}",
+            system_message="Você é um nutricionista esportivo brasileiro especializado em dietas fit personalizadas, hipertrofia e performance. Crie planos alimentares SUPER organizados e detalhados em PORTUGUÊS."
         ).with_model("openai", "gpt-4o")
         
-        prompt = f"""Crie um plano alimentar personalizado:
+        prompt = f"""Crie um plano alimentar EXTREMAMENTE ORGANIZADO E DETALHADO em português para:
+
+📊 PERFIL DO ALUNO:
 - Idade: {profile.get('age')} anos
 - Altura: {profile.get('height')} cm
 - Peso: {profile.get('weight')} kg
 - Nível de atividade: {profile.get('level')}
-- Tipo físico: {profile.get('body_type')}
+- Tipo corporal: {profile.get('body_type')}
 - Frequência de treino: {profile.get('frequency')}x/semana
+- Rotina: {profile.get('routine')}
 
-Forneça:
-1. Cálculo de macros (proteínas, carboidratos, gorduras)
-2. 3 opções de cardápio diário
-3. Refeições pré e pós-treino
-4. Quantidade de água recomendada em litros
-5. Suplementação sugerida (se aplicável)
+IMPORTANTE: Formate a resposta EXATAMENTE assim, de forma SUPER CLARA e ORGANIZADA:
 
-Formato: JSON estruturado."""
+═══════════════════════════════════════
+🍽️ PLANO ALIMENTAR PERSONALIZADO
+═══════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 CÁLCULO DE MACRONUTRIENTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+• Calorias Totais: XXXX kcal/dia
+• Proteínas: XXXg (X.Xg/kg) - XX%
+• Carboidratos: XXXg - XX%
+• Gorduras: XXXg - XX%
+• Fibras: XXg
+• Água: X.X litros/dia
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🍳 OPÇÃO 1 - CARDÁPIO COMPLETO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+☀️ CAFÉ DA MANHÃ (7h):
+• [Alimento 1] - Xg
+• [Alimento 2] - Xg
+• [Alimento 3] - Xml
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+🥤 LANCHE DA MANHÃ (10h):
+• [Alimento]
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+🍽️ ALMOÇO (12h30):
+• [Alimento 1] - Xg
+• [Alimento 2] - Xg
+• [Alimento 3] - Xg
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+⚡ PRÉ-TREINO (30min antes):
+• [Alimento específico para energia]
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+💪 PÓS-TREINO (logo após):
+• [Alimento específico para recuperação]
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+🍕 JANTAR (19h):
+• [Alimento 1] - Xg
+• [Alimento 2] - Xg
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+🌙 CEIA (antes de dormir):
+• [Alimento rico em proteína]
+Total: XXX kcal | P: XXg | C: XXg | G: XXg
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🍳 OPÇÃO 2 - CARDÁPIO ALTERNATIVO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[Mesma estrutura com alimentos diferentes]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🍳 OPÇÃO 3 - CARDÁPIO PRÁTICO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[Mesma estrutura com opções mais práticas/rápidas]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💊 SUPLEMENTAÇÃO SUGERIDA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. [Suplemento 1]: Dosagem e horário
+2. [Suplemento 2]: Dosagem e horário
+3. [Suplemento 3]: Dosagem e horário
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💧 HIDRATAÇÃO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Meta diária: X.X litros
+• Ao acordar: 500ml
+• Entre refeições: 300-500ml
+• Durante treino: 500-750ml
+• Pós-treino: 500ml
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠️ OBSERVAÇÕES IMPORTANTES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+• [Dica 1 sobre preparação]
+• [Dica 2 sobre timing]
+• [Dica 3 sobre ajustes]
+
+═══════════════════════════════════════
+
+Crie um plano COMPLETO, DETALHADO e PRÁTICO. Seja específico nas quantidades e horários."""
         
         response = await chat.send_message(UserMessage(text=prompt))
         diet_plan = response if isinstance(response, str) else response.text
@@ -426,7 +516,7 @@ Formato: JSON estruturado."""
         return {"diet_plan": diet_plan, "water_intake": water_intake}
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Diet generation failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erro ao gerar dieta: {str(e)}")
 
 @api_router.get("/workout")
 async def get_workout(user_id: str = Depends(get_current_user)):
