@@ -1,72 +1,504 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
+from fastapi.responses import JSONResponse, StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import base64
+import io
+from PIL import Image
+import requests
+from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
+from emergentintegrations.llm.openai import OpenAISpeechToText
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+EMERGENT_LLM_KEY = os.getenv("EMERGENT_LLM_KEY", "")
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    email: EmailStr
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime
+
+class UserSession(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    session_token: str
+    expires_at: datetime
+    created_at: datetime
+
+class UserProfile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    age: Optional[int] = None
+    height: Optional[float] = None
+    weight: Optional[float] = None
+    level: Optional[str] = None
+    body_type: Optional[str] = None
+    frequency: Optional[int] = None
+    routine: Optional[str] = None
+    body_photos: Optional[Dict[str, str]] = None
+    posture_analysis: Optional[str] = None
+    updated_at: datetime
+
+class WorkoutPlan(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    plan: Dict[str, Any]
+    periodization: str
+    created_at: datetime
+
+class DietPlan(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str
+    diet: Dict[str, Any]
+    options: List[Dict[str, Any]]
+    water_intake: float
+    created_at: datetime
+
+class Goal(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    goal_id: str
+    user_id: str
+    title: str
+    target: float
+    current: float
+    unit: str
+    completed: bool = False
+    created_at: datetime
+
+class Walk(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    walk_id: str
+    user_id: str
+    distance_km: float
+    time_minutes: int
+    date: datetime
+
+class ChatMessage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    message_id: str
+    user_id: str
+    session_id: str
+    message: str
+    role: str
+    timestamp: datetime
+
+async def get_current_user(request: Request) -> str:
+    session_token = request.cookies.get("session_token")
+    if not session_token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            session_token = auth_header.replace("Bearer ", "")
     
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    if not session_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    session_doc = await db.user_sessions.find_one({"session_token": session_token}, {"_id": 0})
+    if not session_doc:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    
+    expires_at = session_doc["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    
+    return session_doc["user_id"]
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Essência Fit API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+@api_router.post("/auth/session")
+async def create_session(request: Request, response: Response):
+    body = await request.json()
+    session_id = body.get("session_id")
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    try:
+        headers = {"X-Session-ID": session_id}
+        resp = requests.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers=headers,
+            timeout=10
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        session_token = f"session_{uuid.uuid4().hex}"
+        
+        existing_user = await db.users.find_one({"email": data["email"]}, {"_id": 0})
+        if existing_user:
+            user_id = existing_user["user_id"]
+            await db.users.update_one(
+                {"user_id": user_id},
+                {"$set": {
+                    "name": data["name"],
+                    "picture": data["picture"]
+                }}
+            )
+        else:
+            user_doc = {
+                "user_id": user_id,
+                "email": data["email"],
+                "name": data["name"],
+                "picture": data["picture"],
+                "created_at": datetime.now(timezone.utc).isoformat()
+            }
+            await db.users.insert_one(user_doc)
+        
+        session_doc = {
+            "user_id": user_id,
+            "session_token": session_token,
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.user_sessions.insert_one(session_doc)
+        
+        response.set_cookie(
+            key="session_token",
+            value=session_token,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            path="/",
+            max_age=7*24*60*60
+        )
+        
+        user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+        return {"user": user, "session_token": session_token}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/auth/me")
+async def get_me(user_id: str = Depends(get_current_user)):
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
 
-# Include the router in the main app
+@api_router.post("/auth/logout")
+async def logout(response: Response, user_id: str = Depends(get_current_user)):
+    await db.user_sessions.delete_many({"user_id": user_id})
+    response.delete_cookie("session_token", path="/")
+    return {"message": "Logged out"}
+
+@api_router.post("/onboarding/profile")
+async def save_profile(profile_data: dict, user_id: str = Depends(get_current_user)):
+    profile_doc = {
+        "user_id": user_id,
+        **profile_data,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.user_profiles.update_one(
+        {"user_id": user_id},
+        {"$set": profile_doc},
+        upsert=True
+    )
+    return {"message": "Profile saved"}
+
+@api_router.get("/onboarding/profile")
+async def get_profile(user_id: str = Depends(get_current_user)):
+    profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    if not profile:
+        return {}
+    return profile
+
+@api_router.post("/onboarding/upload-photos")
+async def upload_photos(photos: dict, user_id: str = Depends(get_current_user)):
+    await db.user_profiles.update_one(
+        {"user_id": user_id},
+        {"$set": {"body_photos": photos, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True
+    )
+    return {"message": "Photos uploaded"}
+
+@api_router.post("/ai/analyze-body")
+async def analyze_body(user_id: str = Depends(get_current_user)):
+    profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    if not profile or not profile.get("body_photos"):
+        raise HTTPException(status_code=400, detail="Photos not uploaded")
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"analysis_{user_id}",
+            system_message="Você é um especialista em análise postural e biomecânica. Analise as fotos corporais e identifique desvios posturais, assimetrias e recomendações."
+        ).with_model("gemini", "gemini-3-flash-preview")
+        
+        analysis_prompt = f"Analise estas 4 fotos corporais (frente, costas, lado direito, lado esquerdo) da pessoa. Identifique: 1) Desvios posturais 2) Assimetrias musculares 3) Pontos de atenção 4) Recomendações de exercícios corretivos. Dados do usuário: Idade {profile.get('age')}, Altura {profile.get('height')}cm, Peso {profile.get('weight')}kg, Nível {profile.get('level')}."
+        
+        photos = profile["body_photos"]
+        temp_files = []
+        for position in ["front", "back", "right", "left"]:
+            if position in photos:
+                img_data = base64.b64decode(photos[position].split(",")[1])
+                img = Image.open(io.BytesIO(img_data))
+                temp_path = f"/tmp/body_{position}.jpg"
+                img.save(temp_path, "JPEG")
+                temp_files.append(FileContentWithMimeType(file_path=temp_path, mime_type="image/jpeg"))
+        
+        response = await chat.send_message(UserMessage(
+            text=analysis_prompt,
+            file_contents=temp_files
+        ))
+        
+        analysis = response.text
+        await db.user_profiles.update_one(
+            {"user_id": user_id},
+            {"$set": {"posture_analysis": analysis}}
+        )
+        
+        return {"analysis": analysis}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+
+@api_router.post("/ai/generate-workout")
+async def generate_workout(user_id: str = Depends(get_current_user)):
+    profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    if not profile:
+        raise HTTPException(status_code=400, detail="Profile not found")
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"workout_{user_id}",
+            system_message="Você é um personal trainer especialista em periodização de treino. Crie planos personalizados e progressivos."
+        ).with_model("openai", "gpt-4o")
+        
+        prompt = f"""Crie um plano de treino periodizado personalizado:
+- Idade: {profile.get('age')} anos
+- Altura: {profile.get('height')} cm
+- Peso: {profile.get('weight')} kg
+- Nível: {profile.get('level')}
+- Tipo: {profile.get('body_type')}
+- Frequência: {profile.get('frequency')}x por semana
+- Rotina: {profile.get('routine')}
+- Análise postural: {profile.get('posture_analysis', 'Não realizada')}
+
+Forneça:
+1. Ciclo de periodização (4-8 semanas)
+2. Divisão de treino
+3. Exercícios específicos com séries, repetições e descanso
+4. Progressão semanal
+5. Observações importantes
+
+Formato: JSON estruturado."""
+        
+        response = await chat.send_message(UserMessage(text=prompt))
+        workout_plan = response.text
+        
+        plan_doc = {
+            "user_id": user_id,
+            "plan": {"content": workout_plan},
+            "periodization": "8 semanas",
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.workout_plans.insert_one(plan_doc)
+        
+        return {"workout_plan": workout_plan}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Workout generation failed: {str(e)}")
+
+@api_router.post("/ai/generate-diet")
+async def generate_diet(user_id: str = Depends(get_current_user)):
+    profile = await db.user_profiles.find_one({"user_id": user_id}, {"_id": 0})
+    if not profile:
+        raise HTTPException(status_code=400, detail="Profile not found")
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"diet_{user_id}",
+            system_message="Você é um nutricionista esportivo especializado em dietas fit personalizadas."
+        ).with_model("openai", "gpt-4o")
+        
+        prompt = f"""Crie um plano alimentar personalizado:
+- Idade: {profile.get('age')} anos
+- Altura: {profile.get('height')} cm
+- Peso: {profile.get('weight')} kg
+- Nível de atividade: {profile.get('level')}
+- Tipo físico: {profile.get('body_type')}
+- Frequência de treino: {profile.get('frequency')}x/semana
+
+Forneça:
+1. Cálculo de macros (proteínas, carboidratos, gorduras)
+2. 3 opções de cardápio diário
+3. Refeições pré e pós-treino
+4. Quantidade de água recomendada em litros
+5. Suplementação sugerida (se aplicável)
+
+Formato: JSON estruturado."""
+        
+        response = await chat.send_message(UserMessage(text=prompt))
+        diet_plan = response.text
+        
+        water_intake = round((profile.get('weight', 70) * 0.035) + (profile.get('frequency', 3) * 0.5), 1)
+        
+        plan_doc = {
+            "user_id": user_id,
+            "diet": {"content": diet_plan},
+            "options": [],
+            "water_intake": water_intake,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.diet_plans.insert_one(plan_doc)
+        
+        return {"diet_plan": diet_plan, "water_intake": water_intake}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Diet generation failed: {str(e)}")
+
+@api_router.get("/workout")
+async def get_workout(user_id: str = Depends(get_current_user)):
+    plan = await db.workout_plans.find_one({"user_id": user_id}, {"_id": 0}, sort=[("created_at", -1)])
+    if not plan:
+        return {}
+    return plan
+
+@api_router.get("/diet")
+async def get_diet(user_id: str = Depends(get_current_user)):
+    plan = await db.diet_plans.find_one({"user_id": user_id}, {"_id": 0}, sort=[("created_at", -1)])
+    if not plan:
+        return {}
+    return plan
+
+@api_router.post("/chat/message")
+async def chat_message(message_data: dict, user_id: str = Depends(get_current_user)):
+    user_message = message_data.get("message")
+    session_id = message_data.get("session_id", f"chat_{user_id}")
+    
+    try:
+        history = await db.chat_messages.find(
+            {"user_id": user_id, "session_id": session_id},
+            {"_id": 0}
+        ).sort("timestamp", 1).limit(20).to_list(20)
+        
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=session_id,
+            system_message="Você é o assistente pessoal do Essência Fit. Ajude com dúvidas sobre treino, alimentação, saúde e bem-estar. Seja motivador e profissional."
+        ).with_model("openai", "gpt-4o")
+        
+        response = await chat.send_message(UserMessage(text=user_message))
+        
+        user_msg_doc = {
+            "message_id": f"msg_{uuid.uuid4().hex[:12]}",
+            "user_id": user_id,
+            "session_id": session_id,
+            "message": user_message,
+            "role": "user",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        await db.chat_messages.insert_one(user_msg_doc)
+        
+        assistant_msg_doc = {
+            "message_id": f"msg_{uuid.uuid4().hex[:12]}",
+            "user_id": user_id,
+            "session_id": session_id,
+            "message": response.text,
+            "role": "assistant",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        await db.chat_messages.insert_one(assistant_msg_doc)
+        
+        return {"response": response.text}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
+
+@api_router.post("/chat/voice")
+async def chat_voice(audio: UploadFile = File(...), user_id: str = Depends(get_current_user)):
+    try:
+        audio_bytes = await audio.read()
+        audio_file = io.BytesIO(audio_bytes)
+        audio_file.name = "audio.webm"
+        
+        stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
+        transcription = await stt.transcribe(file=audio_file, model="whisper-1", response_format="json")
+        
+        user_message = transcription.text
+        
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"voice_{user_id}",
+            system_message="Você é o assistente pessoal do Essência Fit. Responda de forma concisa para conversas por voz."
+        ).with_model("openai", "gpt-4o")
+        
+        response = await chat.send_message(UserMessage(text=user_message))
+        
+        return {"transcription": user_message, "response": response.text}
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Voice chat failed: {str(e)}")
+
+@api_router.post("/goals")
+async def create_goal(goal_data: dict, user_id: str = Depends(get_current_user)):
+    goal_doc = {
+        "goal_id": f"goal_{uuid.uuid4().hex[:12]}",
+        "user_id": user_id,
+        **goal_data,
+        "completed": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.goals.insert_one(goal_doc)
+    return goal_doc
+
+@api_router.get("/goals")
+async def get_goals(user_id: str = Depends(get_current_user)):
+    goals = await db.goals.find({"user_id": user_id}, {"_id": 0}).to_list(100)
+    return goals
+
+@api_router.put("/goals/{goal_id}")
+async def update_goal(goal_id: str, update_data: dict, user_id: str = Depends(get_current_user)):
+    await db.goals.update_one(
+        {"goal_id": goal_id, "user_id": user_id},
+        {"$set": update_data}
+    )
+    return {"message": "Goal updated"}
+
+@api_router.post("/walks")
+async def create_walk(walk_data: dict, user_id: str = Depends(get_current_user)):
+    walk_doc = {
+        "walk_id": f"walk_{uuid.uuid4().hex[:12]}",
+        "user_id": user_id,
+        **walk_data,
+        "date": datetime.now(timezone.utc).isoformat()
+    }
+    await db.walks.insert_one(walk_doc)
+    return walk_doc
+
+@api_router.get("/walks")
+async def get_walks(user_id: str = Depends(get_current_user)):
+    walks = await db.walks.find({"user_id": user_id}, {"_id": 0}).sort("date", -1).to_list(100)
+    return walks
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -77,7 +509,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
