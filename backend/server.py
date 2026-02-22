@@ -407,6 +407,7 @@ async def chat_message(message_data: dict, user_id: str = Depends(get_current_us
         ).with_model("openai", "gpt-4o")
         
         response = await chat.send_message(UserMessage(text=user_message))
+        response_text = response if isinstance(response, str) else response.text
         
         user_msg_doc = {
             "message_id": f"msg_{uuid.uuid4().hex[:12]}",
@@ -422,13 +423,13 @@ async def chat_message(message_data: dict, user_id: str = Depends(get_current_us
             "message_id": f"msg_{uuid.uuid4().hex[:12]}",
             "user_id": user_id,
             "session_id": session_id,
-            "message": response.text,
+            "message": response_text,
             "role": "assistant",
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
         await db.chat_messages.insert_one(assistant_msg_doc)
         
-        return {"response": response.text}
+        return {"response": response_text}
     
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
