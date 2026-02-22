@@ -357,7 +357,7 @@ Forneça:
 Formato: JSON estruturado."""
         
         response = await chat.send_message(UserMessage(text=prompt))
-        diet_plan = response.text
+        diet_plan = response if isinstance(response, str) else response.text
         
         water_intake = round((profile.get('weight', 70) * 0.035) + (profile.get('frequency', 3) * 0.5), 1)
         
