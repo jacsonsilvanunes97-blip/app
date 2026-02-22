@@ -494,6 +494,8 @@ async def create_walk(walk_data: dict, user_id: str = Depends(get_current_user))
         "date": datetime.now(timezone.utc).isoformat()
     }
     await db.walks.insert_one(walk_doc)
+    # Remove the _id field that MongoDB adds
+    walk_doc.pop("_id", None)
     return walk_doc
 
 @api_router.get("/walks")
