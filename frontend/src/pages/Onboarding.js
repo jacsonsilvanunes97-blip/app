@@ -43,13 +43,13 @@ const Onboarding = () => {
 
   const canProceed = () => {
     if (step === 1) {
-      return formData.age && formData.height && formData.weight;
+      return formData.age !== "" && formData.height !== "" && formData.weight !== "";
     }
     if (step === 2) {
-      return formData.level && formData.body_type;
+      return formData.level !== "" && formData.body_type !== "";
     }
     if (step === 3) {
-      return formData.frequency && formData.routine;
+      return formData.frequency !== "" && formData.routine !== "";
     }
     if (step === 4) {
       return photos.front && photos.back && photos.right && photos.left;
