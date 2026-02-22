@@ -645,7 +645,7 @@ async def create_walk(walk_data: dict, user_id: str = Depends(get_current_user))
 
 @api_router.get("/walks")
 async def get_walks(user_id: str = Depends(get_current_user)):
-    walks = await db.walks.find({" user_id": user_id}, {"_id": 0}).sort("date", -1).to_list(100)
+    walks = await db.walks.find({"user_id": user_id}, {"_id": 0}).sort("date", -1).to_list(100)
     return walks
 
 @api_router.post("/feedback")
