@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import "@/App.css";
 import Landing from "./pages/Landing";
@@ -19,7 +19,7 @@ const API = `${BACKEND_URL}/api`;
 function AuthCallback() {
   const navigate = useNavigate();
   const location = useLocation();
-  const hasProcessed = React.useRef(false);
+  const hasProcessed = useRef(false);
 
   useEffect(() => {
     if (hasProcessed.current) return;
