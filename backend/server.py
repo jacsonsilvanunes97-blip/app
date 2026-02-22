@@ -645,8 +645,26 @@ async def create_walk(walk_data: dict, user_id: str = Depends(get_current_user))
 
 @api_router.get("/walks")
 async def get_walks(user_id: str = Depends(get_current_user)):
-    walks = await db.walks.find({"user_id": user_id}, {"_id": 0}).sort("date", -1).to_list(100)
+    walks = await db.walks.find({" user_id": user_id}, {"_id": 0}).sort("date", -1).to_list(100)
     return walks
+
+@api_router.post("/feedback")
+async def create_feedback(feedback_data: dict, user_id: str = Depends(get_current_user)):
+    feedback_doc = {
+        "feedback_id": f"feedback_{uuid.uuid4().hex[:12]}",
+        "user_id": user_id,
+        "rating": feedback_data.get("rating"),
+        "comment": feedback_data.get("comment"),
+        "page": feedback_data.get("page"),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.feedbacks.insert_one(feedback_doc)
+    return {"message": "Feedback enviado com sucesso!", "feedback_id": feedback_doc["feedback_id"]}
+
+@api_router.get("/feedback")
+async def get_feedback(user_id: str = Depends(get_current_user)):
+    feedbacks = await db.feedbacks.find({"user_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return feedbacks
 
 app.include_router(api_router)
 
