@@ -223,6 +223,8 @@ const Walks = () => {
           </motion.div>
         </div>
       )}
+      
+      <FeedbackButton page="Caminhadas" />
     </div>
   );
 };
