@@ -196,6 +196,8 @@ const Chat = () => {
           </div>
         </div>
       </main>
+      
+      <FeedbackButton page="Chat" />
     </div>
   );
 };
