@@ -267,7 +267,7 @@ async def analyze_body(user_id: str = Depends(get_current_user)):
             file_contents=temp_files
         ))
         
-        analysis = response.text
+        analysis = response if isinstance(response, str) else response.text
         await db.user_profiles.update_one(
             {"user_id": user_id},
             {"$set": {"posture_analysis": analysis}}
