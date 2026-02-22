@@ -311,7 +311,7 @@ Forneça:
 Formato: JSON estruturado."""
         
         response = await chat.send_message(UserMessage(text=prompt))
-        workout_plan = response.text
+        workout_plan = response if isinstance(response, str) else response.text
         
         plan_doc = {
             "user_id": user_id,
