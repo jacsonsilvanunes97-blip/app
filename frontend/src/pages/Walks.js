@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Footprints, Clock, MapPin } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
+import FeedbackButton from "../components/FeedbackButton";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
